@@ -1,0 +1,1 @@
+{"dependencies":{"ws":"^8.18.0"},"description":"骰子与牌局 · 双人连线对局版（2-player online Dice & Decks）","main":"server.js","name":"dice-decks-online","scripts":{"start":"node server.js","test":"node test/simulate.js"},"version":"1.0.0"}
