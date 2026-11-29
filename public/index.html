@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>骰子与牌局 · 双人对局</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #0d5c33; color: #f2f7ee;
+    display: flex; flex-direction: column; align-items: center;
+    user-select: none; -webkit-user-select: none;
+  }
+  #wrap { width: 100%; max-width: 560px; min-height: 100%; display: flex; flex-direction: column; padding: 0 14px 20px; }
+  .hidden { display: none !important; }
+
+  /* ---- 顶栏 ---- */
+  #topbar { display: flex; justify-content: space-between; align-items: center; padding: 14px 2px 6px; font-size: 15px; font-weight: 600; gap: 6px; }
+  #topbar .pill { background: rgba(0,0,0,.28); border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+  #topbar .pill.me { background: rgba(255,209,102,.25); }
+  @media (max-width: 480px) {
+    #topbar { font-size: 13px; }
+    #topbar .pill { padding: 4px 9px; }
+  }
+
+  /* ---- 牌桌 ---- */
+  #felt {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 40%, #157347 0%, #0d5c33 60%, #094a29 100%);
+    border: 3px solid #8a6b3f; border-radius: 22px;
+    padding: 18px 12px; margin-top: 8px; min-height: 380px; position: relative;
+  }
+  #oppLine { font-size: 14px; color: #cfe8d2; margin-bottom: 8px; min-height: 20px; text-align: center; }
+  #oppLine .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #7ee787; margin-right: 5px; }
+  #oppLine .dot.off { background: #e0655f; }
+  #oppLine .dot.lock { background: #ffd166; }
+  #oppHand { display: flex; gap: 6px; justify-content: center; min-height: 56px; margin-bottom: 6px; }
+  #oppHand .mini { width: 34px; height: 48px; border-radius: 6px; background: repeating-linear-gradient(45deg, #27408b, #27408b 6px, #1d3268 6px, #1d3268 12px); box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+  #dateLine { font-size: 13px; color: #cfe8d2; margin-bottom: 10px; }
+  #dieRow { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; min-height: 64px; }
+  #die {
+    width: 62px; height: 62px; background: #fff; border-radius: 12px;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+    padding: 9px; box-shadow: 0 4px 14px rgba(0,0,0,.4); flex-shrink: 0;
+  }
+  #die .pip { width: 11px; height: 11px; border-radius: 50%; background: #222; place-self: center; visibility: hidden; }
+  #die .pip.on { visibility: visible; }
+  #die.idle { background: rgba(255,255,255,.25); box-shadow: none; }
+  #dieLabel { font-size: 15px; line-height: 1.7; color: #eaf5ea; max-width: 220px; }
+  #hand { display: flex; gap: 8px; justify-content: center; min-height: 118px; margin: 6px 0 4px; }
+  .card {
+    width: 62px; height: 92px; background: #fff; border-radius: 9px; color: #222;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: 700; cursor: pointer; position: relative;
+    box-shadow: 0 3px 10px rgba(0,0,0,.35); transition: transform .12s, box-shadow .12s;
+  }
+  .card .rank { font-size: 24px; line-height: 1; }
+  .card .suit { font-size: 22px; line-height: 1.2; }
+  .card.red { color: #c62f2f; }
+  .card.back { background: repeating-linear-gradient(45deg, #27408b, #27408b 8px, #1d3268 8px, #1d3268 16px); cursor: default; }
+  .card.selected { transform: translateY(-14px); box-shadow: 0 0 0 3px #ffd166, 0 6px 14px rgba(0,0,0,.4); }
+  .card.locked { cursor: default; }
+  @media (max-width: 480px) {
+    .card { width: 54px; height: 84px; }
+    .card .rank { font-size: 21px; }
+    .card .suit { font-size: 19px; }
+    #hand { gap: 6px; }
+  }
+  #handName { font-size: 19px; font-weight: 800; min-height: 28px; color: #ffd166; text-align: center; }
+  #msg { font-size: 14px; line-height: 1.8; color: #d9ead9; text-align: center; min-height: 52px; margin-top: 6px; }
+  #actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; }
+  .btn {
+    padding: 14px 28px; font-size: 17px; font-weight: 700; color: #3a2c00;
+    background: linear-gradient(180deg, #ffd98a, #ffb347);
+    border: none; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 5px 16px rgba(0,0,0,.35); font-family: inherit; min-height: 54px;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn:disabled { opacity: .45; cursor: default; transform: none; }
+  .btn.ghost { background: rgba(255,255,255,.16); color: #f2f7ee; border: 1px solid rgba(255,255,255,.4); box-shadow: none; }
+  .btn.big { width: 100%; padding: 16px; font-size: 18px; }
+
+  /* ---- 覆盖层 ---- */
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    padding: 22px; background: rgba(6, 46, 26, 0.88); border-radius: 20px; z-index: 5;
+  }
+  .overlay h1 { font-size: 36px; letter-spacing: 4px; }
+  .overlay .sub { margin-top: 12px; font-size: 15px; line-height: 2; color: #e6f3e6; }
+  .overlay .hint { margin-top: 8px; font-size: 13px; color: #ffd98a; line-height: 1.9; }
+  .overlay .big { font-size: 42px; font-weight: 800; }
+  .overlay .row { margin-top: 10px; font-size: 16px; line-height: 2; }
+  .overlay .code {
+    font-size: 44px; font-weight: 800; letter-spacing: 10px; color: #ffd166;
+    margin: 14px 0 4px; text-indent: 10px;
+  }
+  .overlay .vs { font-size: 17px; line-height: 2; margin-top: 8px; }
+  .overlay .vs b { color: #ffd166; }
+
+  /* ---- 大厅 ---- */
+  #lobby { padding-top: 30px; }
+  #lobby h1 { font-size: 38px; letter-spacing: 4px; text-align: center; }
+  #lobby .sub { margin-top: 10px; font-size: 15px; line-height: 2; color: #d9ead9; text-align: center; }
+  .field { margin-top: 18px; }
+  .field label { display: block; font-size: 14px; color: #cfe8d2; margin-bottom: 8px; }
+  .field input {
+    width: 100%; padding: 15px 16px; font-size: 18px; font-family: inherit;
+    border-radius: 14px; border: 2px solid rgba(255,255,255,.35);
+    background: rgba(0,0,0,.25); color: #fff; outline: none; text-align: center;
+    letter-spacing: 2px;
+  }
+  .field input:focus { border-color: #ffd166; }
+  .divider { text-align: center; color: #9dc4a4; margin: 22px 0 4px; font-size: 14px; }
+  #lobby .btn { margin-top: 16px; }
+  #lobbyErr { color: #ffb3b0; font-size: 14px; min-height: 22px; text-align: center; margin-top: 10px; }
+
+  /* ---- 战绩 ---- */
+  #history { width: 100%; margin-top: 14px; background: rgba(0,0,0,.22); border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 2; }
+  #history summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  #history .hrow { display: flex; justify-content: space-between; gap: 8px; }
+  #history .hrow .win { color: #ffd166; font-weight: 700; }
+  #table { width: 100%; margin-top: 14px; background: rgba(0,0,0,.22); border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 2; }
+  #table summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  #table table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  #table td { padding: 1px 4px; }
+  #table td:last-child { text-align: right; color: #ffd166; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="wrap">
+
+  <!-- 大厅 -->
+  <div id="lobby">
+    <h1>骰子与牌局</h1>
+    <p class="sub">双人连线对局 · 一枚骰子，一副牌，十局定胜负。<br>掷骰决定你能换几张牌，凑出最强牌型赢过对手。</p>
+    <div class="field">
+      <label>你的名字</label>
+      <input id="nameInput" type="text" maxlength="12" placeholder="访客" autocomplete="off">
+    </div>
+    <button class="btn big" id="createBtn" type="button">创建房间</button>
+    <div class="divider">— 或者 —</div>
+    <div class="field">
+      <label>房间号（4 位字母数字）</label>
+      <input id="roomInput" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" style="text-transform:uppercase">
+    </div>
+    <button class="btn big ghost" id="joinBtn" type="button">加入房间</button>
+    <p id="lobbyErr"></p>
+    <details id="table">
+      <summary>牌型与分数</summary>
+      <table>
+        <tr><td>皇家同花顺</td><td>500 分</td></tr>
+        <tr><td>同花顺</td><td>300 分</td></tr>
+        <tr><td>四条</td><td>200 分</td></tr>
+        <tr><td>葫芦（三条+一对）</td><td>120 分</td></tr>
+        <tr><td>同花</td><td>90 分</td></tr>
+        <tr><td>顺子</td><td>75 分</td></tr>
+        <tr><td>三条</td><td>50 分</td></tr>
+        <tr><td>两对</td><td>25 分</td></tr>
+        <tr><td>一对</td><td>10 分</td></tr>
+        <tr><td>高牌</td><td>0 分</td></tr>
+        <tr><td>掷出 6 点</td><td>结算 +10 分</td></tr>
+      </table>
+    </details>
+  </div>
+
+  <!-- 对局 -->
+  <div id="game" class="hidden">
+    <div id="topbar">
+      <span class="pill me">你 <span id="meName"></span> · <span id="meScore">0</span></span>
+      <span class="pill">第 <span id="round">0</span> / 10 局</span>
+      <span class="pill"><span id="oppName"></span> · <span id="oppScore">0</span></span>
+    </div>
+
+    <div id="felt">
+      <div id="oppLine"></div>
+      <div id="oppHand"></div>
+      <div id="dateLine"></div>
+      <div id="dieRow">
+        <div id="die" class="idle"></div>
+        <div id="dieLabel">每天一副新牌，<br>全网同一副。</div>
+      </div>
+      <div id="hand"></div>
+      <div id="handName"></div>
+      <div id="msg">等待对手加入…</div>
+
+      <div class="overlay" id="waiting">
+        <h1>房间已建好</h1>
+        <p class="sub">把房间号或链接发给对手，<br>他加入后自动开局。</p>
+        <div class="code" id="roomCode">————</div>
+        <button class="btn" id="copyBtn" type="button">复制邀请链接</button>
+        <p class="hint" id="copyHint">对手打开链接就能加入</p>
+      </div>
+
+      <div class="overlay hidden" id="roundResult">
+        <div class="big" id="rrTitle">第 1 局</div>
+        <div class="vs" id="rrBody"></div>
+        <div class="row" id="rrTotals"></div>
+      </div>
+
+      <div class="overlay hidden" id="gameover">
+        <div class="big" id="goTitle">你赢了！</div>
+        <div class="row" id="goStats"></div>
+        <button class="btn" id="rematchBtn" type="button">再来一局</button>
+        <button class="btn ghost" id="lobbyBtn" type="button">回大厅</button>
+      </div>
+    </div>
+
+    <div id="actions">
+      <button class="btn" id="rollBtn" type="button" disabled>掷骰</button>
+      <button class="btn" id="swapBtn" type="button" disabled>换牌</button>
+      <button class="btn" id="lockBtn" type="button" disabled>锁定</button>
+    </div>
+
+    <details id="history" open>
+      <summary>本局战绩</summary>
+      <div id="historyBody"><div style="color:#9dc4a4">还没有打完的局。</div></div>
+    </details>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var RED = { '♥': true, '♦': true };
+  var RANKS = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+  var TOTAL_ROUNDS = 10;
+
+  // ---------- DOM ----------
+  function $(id) { return document.getElementById(id); }
+  var lobbyEl = $('lobby'), gameEl = $('game');
+  var nameInput = $('nameInput'), roomInput = $('roomInput'), lobbyErr = $('lobbyErr');
+  var meNameEl = $('meName'), meScoreEl = $('meScore'), oppNameEl = $('oppName'), oppScoreEl = $('oppScore');
+  var roundEl = $('round'), oppLine = $('oppLine'), oppHandEl = $('oppHand');
+  var dateLine = $('dateLine'), dieEl = $('die'), dieLabel = $('dieLabel');
+  var handEl = $('hand'), handNameEl = $('handName'), msgEl = $('msg');
+  var waitingOv = $('waiting'), rrOv = $('roundResult'), goOv = $('gameover');
+  var roomCodeEl = $('roomCode'), copyBtn = $('copyBtn'), copyHint = $('copyHint');
+  var rrTitle = $('rrTitle'), rrBody = $('rrBody'), rrTotals = $('rrTotals');
+  var goTitle = $('goTitle'), goStats = $('goStats');
+  var rollBtn = $('rollBtn'), swapBtn = $('swapBtn'), lockBtn = $('lockBtn');
+  var historyBody = $('historyBody');
+
+  // ---------- 本地存储（全部包 try/catch） ----------
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var NAME_KEY = 'dd-online-name';
+  var savedName = lsGet(NAME_KEY);
+  if (savedName) nameInput.value = savedName;
+  function tokenKey(code) { return 'dd-online-token-' + code; }
+
+  // ---------- 骰子点数 ----------
+  var PIPS = {
+    1: [4], 2: [0, 8], 3: [0, 4, 8],
+    4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+  };
+  var pipEls = [];
+  (function buildDie() {
+    for (var i = 0; i < 9; i++) {
+      var p = document.createElement('span');
+      p.className = 'pip';
+      dieEl.appendChild(p);
+      pipEls.push(p);
+    }
+  })();
+  function showDie(v) {
+    dieEl.classList.remove('idle');
+    for (var i = 0; i < 9; i++) pipEls[i].classList.toggle('on', PIPS[v].indexOf(i) !== -1);
+  }
+  function clearDie() {
+    dieEl.classList.add('idle');
+    for (var i = 0; i < 9; i++) pipEls[i].classList.remove('on');
+  }
+
+  // ---------- 状态 ----------
+  var ws = null;
+  var myRoom = null, mySeat = null, myToken = null, myName = '';
+  var S = null;              // 服务器下发的最新 state
+  var selected = [];         // 本地选中的换牌下标
+  var lastHandSig = '';
+  var lastResultRound = 0;
+  var intentionalClose = false;
+  var reconnectTries = 0;
+  var reconnectTimer = null;
+
+  function wsUrl() {
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    var host = location.host || 'localhost:3000';
+    return proto + host;
+  }
+  function send(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(obj)); } catch (e) {}
+    }
+  }
+  function hashRoom() {
+    var m = location.hash.match(/room=([A-Za-z0-9]{4})/);
+    return m ? m[1].toUpperCase() : null;
+  }
+  function setHash(code) {
+    try { history.replaceState(null, '', '#room=' + code); } catch (e) {}
+  }
+
+  // ---------- 连接 ----------
+  function connect(autoJoin) {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    try { ws = new WebSocket(wsUrl()); } catch (e) { showLobbyErr('连不上服务器，稍后再试'); return; }
+    ws.onopen = function () {
+      reconnectTries = 0;
+      if (autoJoin && autoJoin.room) {
+        var payload = { type: 'join', room: autoJoin.room, name: autoJoin.name };
+        if (autoJoin.token) payload.token = autoJoin.token;
+        send(payload);
+      }
+    };
+    ws.onmessage = function (ev) {
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      onServerMsg(msg);
+    };
+    ws.onclose = function () {
+      if (intentionalClose) return;
+      if (myRoom && reconnectTries < 5) {
+        reconnectTries += 1;
+        setMsg('连接断了，正在重连…（' + reconnectTries + '/5）');
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(function () {
+          connect({ room: myRoom, name: myName, token: myToken });
+        }, 2000);
+      } else if (myRoom) {
+        setMsg('连接已断开，请刷新页面重新加入房间 ' + myRoom);
+      }
+    };
+    ws.onerror = function () { /* 走 onclose 的重连逻辑 */ };
+  }
+
+  function onServerMsg(msg) {
+    if (!msg || typeof msg.type !== 'string') return;
+    if (msg.type === 'joined') {
+      myRoom = msg.room; mySeat = msg.seat; myToken = msg.token; myName = msg.name;
+      lsSet(tokenKey(msg.room), msg.token);
+      setHash(msg.room);
+      roomCodeEl.textContent = msg.room;
+      showScreen('game');
+      return;
+    }
+    if (msg.type === 'state') { renderState(msg); return; }
+    if (msg.type === 'rolled') { setMsg('掷出 ' + msg.die + ' 点，可换 ' + msg.swapsLeft + ' 张牌。'); return; }
+    if (msg.type === 'redrawn') { selected = []; setMsg('换好了，满意了就点「锁定」。'); return; }
+    if (msg.type === 'locked') { setMsg('已锁定，等待对手…'); return; }
+    if (msg.type === 'roundResult') { showRoundResult(msg); return; }
+    if (msg.type === 'gameOver') { showGameOver(msg); return; }
+    if (msg.type === 'rematch') { goOv.classList.add('hidden'); rrOv.classList.add('hidden'); setMsg('新的一局开始了，掷骰吧。'); return; }
+    if (msg.type === 'error') {
+      if (!gameEl.classList.contains('hidden')) setMsg(msg.message);
+      else showLobbyErr(msg.message);
+      return;
+    }
+  }
+
+  // ---------- 渲染 ----------
+  function showScreen(which) {
+    lobbyEl.classList.toggle('hidden', which !== 'lobby');
+    gameEl.classList.toggle('hidden', which !== 'game');
+  }
+  function showLobbyErr(t) { lobbyErr.textContent = t; }
+  function setMsg(t) { msgEl.textContent = t; }
+
+  function rankLabel(r) { return RANKS[r] || String(r); }
+  function handSig(hand) {
+    if (!hand) return '';
+    return hand.map(function (c) { return c.r + c.s; }).join(',');
+  }
+  function cardEl(c, opts) {
+    var el = document.createElement('div');
+    el.className = 'card' + (RED[c.s] ? ' red' : '') + (opts && opts.selected ? ' selected' : '') + (opts && opts.locked ? ' locked' : '');
+    el.innerHTML = '<span class="rank">' + rankLabel(c.r) + '</span><span class="suit">' + c.s + '</span>';
+    return el;
+  }
+
+  function renderState(s) {
+    S = s;
+    showScreen('game');
+    var you = s.you, opp = s.opponent;
+    meNameEl.textContent = you ? you.name : '';
+    meScoreEl.textContent = you ? you.total : 0;
+    oppNameEl.textContent = opp ? opp.name : '等待对手';
+    oppScoreEl.textContent = opp ? opp.total : 0;
+    roundEl.textContent = s.round;
+    dateLine.textContent = '今日牌局 · ' + s.dateKey + ' · 每天一副新牌，全网同一副';
+
+    // 等待对手
+    if (s.phase === 'waiting') {
+      waitingOv.classList.remove('hidden');
+      rrOv.classList.add('hidden');
+      goOv.classList.add('hidden');
+      roomCodeEl.textContent = s.room;
+      oppLine.innerHTML = '等待对手加入房间…';
+      oppHandEl.innerHTML = '';
+      clearDie();
+      dieLabel.innerHTML = '每天一副新牌，<br>全网同一副。';
+      renderHand([], false);
+      handNameEl.textContent = '';
+      setMsg('把房间号或链接发给对手。');
+      setButtons(false, false, false);
+      renderHistory(s.history);
+      return;
+    }
+    waitingOv.classList.add('hidden');
+
+    // 对手状态
+    if (opp) {
+      var dot = 'off', txt;
+      if (!opp.connected) { dot = 'off'; txt = '已断线，等待重连…'; }
+      else if (opp.locked) { dot = 'lock'; txt = '已锁定 ✓'; }
+      else if (s.phase === 'roundEnd' || s.phase === 'over') { dot = 'lock'; txt = '本局已打完'; }
+      else { dot = ''; txt = opp.rolled ? '思考中…' : '还没掷骰'; }
+      oppLine.innerHTML = '<span class="dot ' + dot + '"></span>' + opp.name + ' · ' + txt;
+    } else {
+      oppLine.textContent = '';
+    }
+
+    // 对手的手牌（结算前只显示牌背）
+    oppHandEl.innerHTML = '';
+    if (opp) {
+      var showOpp = (s.phase === 'roundEnd' || s.phase === 'over') && s.history.length > 0;
+      if (showOpp) {
+        var last = s.history[s.history.length - 1];
+        var oppRes = last.results[opp.seat];
+        if (oppRes && s.round === last.round) {
+          oppRes.hand.forEach(function (c) { oppHandEl.appendChild(cardEl(c, { locked: true })); });
+        } else {
+          for (var b = 0; b < (opp.handCount || 5); b++) { var bk = document.createElement('div'); bk.className = 'mini'; oppHandEl.appendChild(bk); }
+        }
+      } else {
+        for (var b2 = 0; b2 < (opp.handCount || 5); b2++) { var bk2 = document.createElement('div'); bk2.className = 'mini'; oppHandEl.appendChild(bk2); }
+      }
+    }
+
+    // 自己的手牌与骰子
+    var sig = handSig(you && you.hand);
+    if (sig !== lastHandSig) { selected = []; lastHandSig = sig; }
+    var canSelect = s.phase === 'active' && you && you.rolled && !you.locked && you.swapsLeft > 0;
+    renderHand(you ? you.hand : [], canSelect);
+    if (you && you.die > 0) {
+      showDie(you.die);
+      dieLabel.innerHTML = you.die === 6
+        ? '掷出 6 点！可换 ' + you.swapsLeft + ' 张，<br>结算时额外 +10 分。'
+        : '掷出 ' + you.die + ' 点，可换 ' + you.swapsLeft + ' 张牌。';
+    } else {
+      clearDie();
+      dieLabel.innerHTML = '先掷骰，看看<br>这局能换几张。';
+    }
+    if (you && you.handName && s.phase !== 'active') handNameEl.textContent = you.handName + ' ＋' + you.roundScore + ' 分';
+    else if (s.phase === 'active') handNameEl.textContent = '';
+
+    // 新一局开始，收起上局结果
+    if (s.phase === 'active' && lastResultRound && s.round !== lastResultRound) {
+      rrOv.classList.add('hidden');
+    }
+    if (s.phase === 'over') rrOv.classList.add('hidden');
+
+    // 按钮与提示
+    if (s.phase === 'active' && you) {
+      if (you.locked) {
+        setButtons(false, false, false);
+        lockBtn.textContent = '已锁定 ✓';
+        if (!msgEl.textContent || msgEl.textContent.indexOf('已锁定') !== 0) setMsg('已锁定，等待对手…');
+      } else {
+        setButtons(!you.rolled, you.rolled && selected.length > 0 && you.swapsLeft > 0, true);
+        lockBtn.textContent = '锁定';
+        swapBtn.textContent = selected.length > 0 ? ('换牌（' + selected.length + ' 张）') : '换牌';
+        if (!you.rolled) setMsg('第 ' + s.round + ' 局：手牌已发，掷骰决定换牌数。');
+        else if (selected.length === 0) setMsg('点选手里的牌，再点「换牌」；不换也可以直接锁定。');
+      }
+    } else {
+      setButtons(false, false, false);
+      if (s.phase === 'roundEnd') setMsg('本局打完，正在结算…');
+    }
+    renderHistory(s.history);
+  }
+
+  function renderHand(hand, canSelect) {
+    handEl.innerHTML = '';
+    if (!hand || hand.length === 0) {
+      for (var b = 0; b < 5; b++) {
+        var back = document.createElement('div');
+        back.className = 'card back';
+        handEl.appendChild(back);
+      }
+      return;
+    }
+    for (var i = 0; i < hand.length; i++) {
+      (function (idx) {
+        var el = cardEl(hand[idx], { selected: selected.indexOf(idx) !== -1, locked: !canSelect });
+        if (canSelect) {
+          el.addEventListener('click', function () { toggleSelect(idx); });
+        }
+        handEl.appendChild(el);
+      })(i);
+    }
+  }
+  function toggleSelect(idx) {
+    if (!S || !S.you || !S.you.rolled || S.you.locked) return;
+    var pos = selected.indexOf(idx);
+    if (pos !== -1) { selected.splice(pos, 1); }
+    else if (selected.length < S.you.swapsLeft) { selected.push(idx); }
+    else { setMsg('这局还能换 ' + S.you.swapsLeft + ' 张，先换这几张吧。'); return; }
+    renderHand(S.you.hand, true);
+    swapBtn.disabled = !(selected.length > 0 && S.you.swapsLeft > 0);
+    swapBtn.textContent = selected.length > 0 ? ('换牌（' + selected.length + ' 张）') : '换牌';
+    if (selected.length === 0) setMsg('点选手里的牌，再点「换牌」；不换也可以直接锁定。');
+  }
+  function setButtons(roll, swap, lock) {
+    rollBtn.disabled = !roll;
+    swapBtn.disabled = !swap;
+    lockBtn.disabled = !lock;
+  }
+
+  function renderHistory(history) {
+    if (!history || history.length === 0) {
+      historyBody.innerHTML = '<div style="color:#9dc4a4">还没有打完的局。</div>';
+      return;
+    }
+    var html = '';
+    for (var i = history.length - 1; i >= 0; i--) {
+      var h = history[i];
+      var a = h.results[0], b = h.results[1];
+      var me = mySeat === 0 ? a : b, op = mySeat === 0 ? b : a;
+      var winTxt = h.winner === null ? '平局' : (h.winner === mySeat ? '你赢' : '对手赢');
+      html += '<div class="hrow"><span>第 ' + h.round + ' 局 · 你 ' + me.handName + ' ' + me.roundScore + ' 分</span>' +
+        '<span>对手 ' + op.handName + ' ' + op.roundScore + ' 分</span>' +
+        '<span class="win">' + winTxt + '</span></div>';
+    }
+    historyBody.innerHTML = html;
+  }
+
+  function showRoundResult(msg) {
+    lastResultRound = msg.round;
+    var a = msg.results[0], b = msg.results[1];
+    var me = mySeat === 0 ? a : b, op = mySeat === 0 ? b : a;
+    rrTitle.textContent = '第 ' + msg.round + ' 局';
+    var winTxt = msg.winner === null ? '平局，各拿各的分' : (msg.winner === mySeat ? '这局你赢了！' : '这局对手赢了');
+    rrBody.innerHTML =
+      '你：' + me.handName + ' ＋' + me.roundScore + ' 分' + (me.die === 6 ? '（含掷出 6 点 +10）' : '') + '<br>' +
+      '对手：' + op.handName + ' ＋' + op.roundScore + ' 分' + (op.die === 6 ? '（含掷出 6 点 +10）' : '') + '<br>' +
+      '<b>' + winTxt + '</b>';
+    rrTotals.textContent = '总分：你 ' + msg.totals[mySeat] + ' · 对手 ' + msg.totals[mySeat === 0 ? 1 : 0];
+    rrOv.classList.remove('hidden');
+  }
+
+  function showGameOver(msg) {
+    var w = msg.winner;
+    goTitle.textContent = w === null ? '平局！' : (w === mySeat ? '你赢了！🎉' : '对手赢了');
+    var meBest = msg.bestHands[mySeat], opBest = msg.bestHands[mySeat === 0 ? 1 : 0];
+    goStats.innerHTML =
+      '总分：你 ' + msg.totals[mySeat] + ' · 对手 ' + msg.totals[mySeat === 0 ? 1 : 0] + '<br>' +
+      '你最佳一手：' + (meBest.name || '—') + '（' + meBest.points + ' 分）<br>' +
+      '对手最佳一手：' + (opBest.name || '—') + '（' + opBest.points + ' 分）';
+    goOv.classList.remove('hidden');
+  }
+
+  // ---------- 大厅操作 ----------
+  function readName() {
+    var n = nameInput.value.trim();
+    if (!n) {
+      n = '访客' + String(1000 + Math.floor(Math.random() * 9000));
+      nameInput.value = n;
+    }
+    lsSet(NAME_KEY, n);
+    return n;
+  }
+  $('createBtn').addEventListener('click', function () {
+    showLobbyErr('');
+    var name = readName();
+    myName = name;
+    connect(false);
+    var iv = setInterval(function () {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        clearInterval(iv);
+        send({ type: 'create', name: name });
+      } else if (!ws || ws.readyState === WebSocket.CLOSED) {
+        clearInterval(iv);
+        showLobbyErr('连不上服务器，稍后再试');
+      }
+    }, 100);
+  });
+  $('joinBtn').addEventListener('click', function () {
+    showLobbyErr('');
+    var code = roomInput.value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(code)) { showLobbyErr('房间号是 4 位字母或数字'); return; }
+    var name = readName();
+    myName = name;
+    myRoom = code;
+    myToken = lsGet(tokenKey(code));
+    connect(false);
+    var iv = setInterval(function () {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        clearInterval(iv);
+        var payload = { type: 'join', room: code, name: name };
+        if (myToken) payload.token = myToken;
+        send(payload);
+      } else if (!ws || ws.readyState === WebSocket.CLOSED) {
+        clearInterval(iv);
+        showLobbyErr('连不上服务器，稍后再试');
+      }
+    }, 100);
+  });
+  roomInput.addEventListener('input', function () {
+    roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  });
+
+  // ---------- 对局操作 ----------
+  rollBtn.addEventListener('click', function () { send({ type: 'roll' }); });
+  swapBtn.addEventListener('click', function () {
+    if (selected.length === 0) return;
+    send({ type: 'discard', indices: selected.slice() });
+  });
+  lockBtn.addEventListener('click', function () { send({ type: 'lock' }); });
+  $('rematchBtn').addEventListener('click', function () { send({ type: 'rematch' }); });
+  $('lobbyBtn').addEventListener('click', function () {
+    intentionalClose = true;
+    if (ws) { try { ws.close(); } catch (e) {} }
+    ws = null;
+    myRoom = null; mySeat = null; myToken = null; S = null;
+    selected = []; lastHandSig = ''; lastResultRound = 0;
+    goOv.classList.add('hidden');
+    rrOv.classList.add('hidden');
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    showScreen('lobby');
+  });
+  copyBtn.addEventListener('click', function () {
+    if (!myRoom) return;
+    var base = location.href.split('#')[0];
+    var link = base + '#room=' + myRoom;
+    function done() { copyHint.textContent = '已复制 ✓ 发给对手吧'; setTimeout(function () { copyHint.textContent = '对手打开链接就能加入'; }, 2500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(done, function () { fallbackCopy(link); done(); });
+    } else { fallbackCopy(link); done(); }
+  });
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+
+  // ---------- 入口：带 #room=CODE 直接进加入流程 ----------
+  var preRoom = hashRoom();
+  if (preRoom) {
+    roomInput.value = preRoom;
+    var savedToken = lsGet(tokenKey(preRoom));
+    if (savedToken) {
+      myName = nameInput.value.trim() || readName();
+      myRoom = preRoom;
+      myToken = savedToken;
+      showScreen('game');
+      setMsg('正在重连房间 ' + preRoom + '…');
+      connect({ room: preRoom, name: myName, token: savedToken });
+    }
+  }
+})();
+</script>
+</body>
+</html>
